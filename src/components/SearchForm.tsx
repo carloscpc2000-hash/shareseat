@@ -1,3 +1,5 @@
+import { TownInput } from "@/components/forms/TownInput";
+
 export function SearchForm({
   defaultOrigin = "",
   defaultDestination = "",
@@ -14,21 +16,11 @@ export function SearchForm({
     >
       <label className="flex flex-col text-sm">
         <span className="mb-1 font-medium text-foreground/70">From</span>
-        <input
-          name="origin"
-          defaultValue={defaultOrigin}
-          placeholder="e.g. Cork"
-          className="rounded-md border border-border-subtle px-3 py-2 text-sm"
-        />
+        <TownInput name="origin" defaultValue={defaultOrigin} placeholder="e.g. Cork" />
       </label>
       <label className="flex flex-col text-sm">
         <span className="mb-1 font-medium text-foreground/70">To</span>
-        <input
-          name="destination"
-          defaultValue={defaultDestination}
-          placeholder="e.g. Dublin"
-          className="rounded-md border border-border-subtle px-3 py-2 text-sm"
-        />
+        <TownInput name="destination" defaultValue={defaultDestination} placeholder="e.g. Dublin" />
       </label>
       <label className="flex flex-col text-sm">
         <span className="mb-1 font-medium text-foreground/70">Date</span>

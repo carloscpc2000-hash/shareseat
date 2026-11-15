@@ -4,6 +4,7 @@ import { useActionState, useMemo, useState } from "react";
 import { createTripAction } from "@/lib/actions/trips";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { FormError } from "@/components/ui/FormError";
+import { TownInput } from "@/components/forms/TownInput";
 import { maxPricePerSeat } from "@/lib/pricing";
 
 const WEEKDAYS = [
@@ -34,21 +35,11 @@ export function TripForm() {
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="block text-sm">
           <span className="mb-1 block font-medium text-foreground/70">From</span>
-          <input
-            name="origin"
-            required
-            placeholder="e.g. Cork"
-            className="w-full rounded-md border border-border-subtle px-3 py-2 text-sm"
-          />
+          <TownInput name="origin" required placeholder="e.g. Cork" />
         </label>
         <label className="block text-sm">
           <span className="mb-1 block font-medium text-foreground/70">To</span>
-          <input
-            name="destination"
-            required
-            placeholder="e.g. Dublin"
-            className="w-full rounded-md border border-border-subtle px-3 py-2 text-sm"
-          />
+          <TownInput name="destination" required placeholder="e.g. Dublin" />
         </label>
       </div>
 
