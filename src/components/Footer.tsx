@@ -1,12 +1,16 @@
 import Link from "next/link";
 import { LEGAL } from "@/lib/legal-constants";
+import { LogoMark } from "./Logo";
 
 export function Footer() {
   return (
     <footer className="mt-16 border-t border-border-subtle bg-surface">
       <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:px-6 md:grid-cols-4">
         <div>
-          <p className="text-lg font-bold text-brand-dark">{LEGAL.brandName}</p>
+          <p className="flex items-center gap-2 text-lg font-bold text-brand-dark">
+            <LogoMark className="h-6 w-6" />
+            {LEGAL.brandName}
+          </p>
           <p className="mt-2 text-sm text-foreground/70">
             Cost-shared journeys across Ireland — long-distance and daily commutes.
           </p>

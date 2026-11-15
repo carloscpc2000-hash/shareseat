@@ -2,6 +2,7 @@ import Link from "next/link";
 import { auth } from "@/auth";
 import { LEGAL } from "@/lib/legal-constants";
 import { SignOutButton } from "./SignOutButton";
+import { LogoMark } from "./Logo";
 
 const navLinks = [
   { href: "/search", label: "Find a trip" },
@@ -17,7 +18,7 @@ export async function Header() {
     <header className="border-b border-border-subtle bg-white">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
         <Link href="/" className="flex items-center gap-2 text-lg font-bold text-brand-dark">
-          <span aria-hidden className="text-xl">🚗</span>
+          <LogoMark />
           {LEGAL.brandName}
         </Link>
 

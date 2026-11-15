@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { getUserRatingSummary } from "@/lib/reviews";
 import { formatDateTime, formatEuro, formatRecurrenceDays } from "@/lib/format";
 import { StarRating } from "@/components/StarRating";
+import { RouteLine } from "@/components/RouteLine";
 import { BookingForm } from "@/components/forms/BookingForm";
 import { ReportForm } from "@/components/forms/ReportForm";
 import { ReviewForm } from "@/components/forms/ReviewForm";
@@ -46,8 +47,8 @@ export default async function TripDetailPage({ params }: { params: Promise<{ id:
     <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">
-            {trip.origin} <span className="text-foreground/40">→</span> {trip.destination}
+          <h1>
+            <RouteLine origin={trip.origin} destination={trip.destination} size="lg" />
           </h1>
           <p className="mt-1 text-foreground/70">{formatDateTime(trip.departureAt)}</p>
           {trip.isRecurring && (

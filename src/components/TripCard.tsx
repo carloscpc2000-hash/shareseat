@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { formatDateTime, formatEuro, formatRecurrenceDays } from "@/lib/format";
+import { RouteLine } from "./RouteLine";
 
 export type TripCardData = {
   id: string;
@@ -20,9 +21,7 @@ export function TripCard({ trip }: { trip: TripCardData }) {
       className="block rounded-lg border border-border-subtle bg-white p-4 transition hover:border-brand hover:shadow-sm"
     >
       <div className="flex items-center justify-between gap-4">
-        <p className="text-base font-semibold text-foreground">
-          {trip.origin} <span className="text-foreground/40">→</span> {trip.destination}
-        </p>
+        <RouteLine origin={trip.origin} destination={trip.destination} />
         <p className="shrink-0 text-base font-bold text-brand-dark">
           {formatEuro(trip.pricePerSeat)}
           <span className="text-xs font-normal text-foreground/50"> / seat</span>
