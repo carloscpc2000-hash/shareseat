@@ -1,12 +1,14 @@
 // Prisma schema for the Irish car-sharing ("cost-sharing") platform.
-// SQLite for local development — swap the datasource provider/url to switch to Postgres later.
+// Postgres-backed: a file-based SQLite database doesn't survive on serverless
+// hosts like Netlify (no persistent disk, no shared state between function
+// invocations), so this points at a hosted Postgres instance via DATABASE_URL.
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
