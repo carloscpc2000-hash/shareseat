@@ -1,0 +1,165 @@
+// Prisma schema for the Irish car-sharing ("cost-sharing") platform.
+// SQLite for local development — swap the datasource provider/url to switch to Postgres later.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String   @id @default(cuid())
+  name          String
+  email         String   @unique
+  passwordHash  String
+  phone         String?
+  dateOfBirth   DateTime
+  bio           String?
+  photoUrl      String?
+  createdAt     DateTime @default(now())
+
+  // GDPR / ePrivacy consent audit trail (SI 336/2011 + DPC guidance): what was
+  // agreed, when, and under which policy version. Set once the user is logged in;
+  // anonymous visitors' consent lives in localStorage instead.
+  consentCategories String?  // JSON string, e.g. {"necessary":true,"analytics":false,"marketing":false}
+  consentAt         DateTime?
+  consentVersion    String?
+
+  vehicles      Vehicle[]
+  tripsAsDriver Trip[]        @relation("DriverTrips")
+  bookings      Booking[]
+  messagesSent  Message[]
+  reviewsGiven  Review[]      @relation("ReviewsGiven")
+  reviewsGot    Review[]      @relation("ReviewsReceived")
+  reportsFiled  Report[]      @relation("ReportsFiled")
+}
+
+model Vehicle {
+  id       String  @id @default(cuid())
+  driverId String
+  driver   User    @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  make     String
+  model    String
+  colour   String?
+  seats    Int
+
+  trips Trip[]
+}
+
+enum TripStatus {
+  ACTIVE
+  CANCELLED
+  COMPLETED
+}
+
+model Trip {
+  id       String @id @default(cuid())
+  driverId String
+  driver   User   @relation("DriverTrips", fields: [driverId], references: [id], onDelete: Cascade)
+
+  vehicleId String?
+  vehicle   Vehicle? @relation(fields: [vehicleId], references: [id])
+
+  origin      String
+  destination String
+  departureAt DateTime
+
+  // Daily commute support: e.g. a Mon-Fri home-to-work trip.
+  isRecurring    Boolean @default(false)
+  recurrenceDays String? // JSON array of weekday numbers, e.g. [1,2,3,4,5]
+
+  seatsTotal     Int
+  seatsAvailable Int
+
+  // Cost-sharing basis (Taxi Regulation Act / S.I. 33/2015 SPSV exemption):
+  // pricePerSeat * seatsTotal must never exceed estimatedTripCost. Enforced
+  // server-side in lib/pricing.ts, not just documented here.
+  estimatedTripCost Float
+  pricePerSeat      Float
+
+  notes String?
+
+  // Driver self-certification, required to publish (see lib/pricing.ts / trip actions).
+  driverConfirmedLicenceAt   DateTime?
+  driverConfirmedInsuranceAt DateTime?
+
+  status TripStatus @default(ACTIVE)
+
+  createdAt DateTime @default(now())
+
+  bookings Booking[]
+  messages Message[]
+  reviews  Review[]
+  reports  Report[] @relation("TripReports")
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+}
+
+model Booking {
+  id          String        @id @default(cuid())
+  tripId      String
+  trip        Trip          @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  passengerId String
+  passenger   User          @relation(fields: [passengerId], references: [id], onDelete: Cascade)
+  seats       Int
+  status      BookingStatus @default(PENDING)
+  createdAt   DateTime      @default(now())
+
+  @@unique([tripId, passengerId])
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  tripId    String
+  trip      Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  senderId  String
+  sender    User     @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  body      String
+  createdAt DateTime @default(now())
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  tripId    String
+  trip      Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  raterId   String
+  rater     User     @relation("ReviewsGiven", fields: [raterId], references: [id], onDelete: Cascade)
+  rateeId   String
+  ratee     User     @relation("ReviewsReceived", fields: [rateeId], references: [id], onDelete: Cascade)
+  score     Int
+  comment   String?
+  createdAt DateTime @default(now())
+
+  @@unique([tripId, raterId, rateeId])
+}
+
+enum ReportTargetType {
+  TRIP
+  USER
+}
+
+enum ReportStatus {
+  OPEN
+  REVIEWED
+}
+
+model Report {
+  id         String           @id @default(cuid())
+  reporterId String?
+  reporter   User?            @relation("ReportsFiled", fields: [reporterId], references: [id], onDelete: SetNull)
+  targetType ReportTargetType
+  tripId     String?
+  trip       Trip?            @relation("TripReports", fields: [tripId], references: [id], onDelete: Cascade)
+  targetUserId String?
+  reason     String
+  details    String?
+  status     ReportStatus     @default(OPEN)
+  createdAt  DateTime         @default(now())
+}
