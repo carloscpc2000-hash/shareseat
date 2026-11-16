@@ -7,6 +7,10 @@ import { loginSchema } from "@/lib/validation";
 export const { handlers, auth, signIn, signOut } = NextAuth({
   session: { strategy: "jwt" },
   pages: { signIn: "/login" },
+  // Auth.js only auto-trusts the host on platforms it recognizes (e.g. Vercel).
+  // On Netlify (and most other hosts) it otherwise rejects every request with
+  // a generic "server configuration" error, so this has to be explicit.
+  trustHost: true,
   providers: [
     Credentials({
       credentials: {
