@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { tripSchema, bookingSchema } from "@/lib/validation";
+import { resolvePlace } from "@/lib/geocode";
 
 export type ActionResult = { error?: string; success?: boolean } | undefined;
 
@@ -40,11 +41,23 @@ export async function createTripAction(
     return { error: parsed.error.issues[0]?.message ?? "Please check the form and try again." };
   }
 
+  // Resolve map coordinates server-side: curated list first (instant), then
+  // a live geocode for places too small to be in it. Stored once here so
+  // viewing the trip later never needs to re-geocode.
+  const [originTown, destinationTown] = await Promise.all([
+    resolvePlace(parsed.data.origin),
+    resolvePlace(parsed.data.destination),
+  ]);
+
   const trip = await prisma.trip.create({
     data: {
       driverId: session.user.id,
       origin: parsed.data.origin,
       destination: parsed.data.destination,
+      originLat: originTown?.lat ?? null,
+      originLng: originTown?.lng ?? null,
+      destinationLat: destinationTown?.lat ?? null,
+      destinationLng: destinationTown?.lng ?? null,
       departureAt: parsed.data.departureAt,
       isRecurring: parsed.data.isRecurring,
       recurrenceDays: parsed.data.isRecurring

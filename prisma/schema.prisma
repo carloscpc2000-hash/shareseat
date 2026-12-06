@@ -69,6 +69,15 @@ model Trip {
   destination String
   departureAt DateTime
 
+  // Resolved once at creation (curated town list, falling back to a live
+  // geocode for places too small to be in it) so the map can show a pin
+  // without re-geocoding on every view. Null if the place couldn't be
+  // resolved at all — the map is simply skipped for that trip.
+  originLat      Float?
+  originLng      Float?
+  destinationLat Float?
+  destinationLng Float?
+
   // Daily commute support: e.g. a Mon-Fri home-to-work trip.
   isRecurring    Boolean @default(false)
   recurrenceDays String? // JSON array of weekday numbers, e.g. [1,2,3,4,5]

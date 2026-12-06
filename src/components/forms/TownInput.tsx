@@ -1,7 +1,10 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { IRISH_TOWNS, type Town } from "@/lib/irish-towns";
+
+const DEBOUNCE_MS = 400;
+const MIN_LIVE_QUERY_LENGTH = 3;
 
 export function TownInput({
   name,
@@ -14,20 +17,62 @@ export function TownInput({
   placeholder?: string;
   defaultValue?: string;
   required?: boolean;
-  /** Fired when the user picks a known town from the list (not on free typing). */
+  /** Fired when the user picks a town from the list (not on free typing). */
   onSelect?: (town: Town) => void;
 }) {
   const [value, setValue] = useState(defaultValue);
   const [open, setOpen] = useState(false);
   const [highlighted, setHighlighted] = useState(-1);
+  const [liveMatches, setLiveMatches] = useState<Town[]>([]);
+  const [searching, setSearching] = useState(false);
   const listId = useId();
+  const requestIdRef = useRef(0);
 
   const query = value.trim().toLowerCase();
-  const matches =
+  const localMatches =
     query.length > 0
-      ? IRISH_TOWNS.filter((town) => town.name.toLowerCase().includes(query)).slice(0, 8)
+      ? IRISH_TOWNS.filter((town) => town.name.toLowerCase().includes(query)).slice(0, 5)
       : [];
-  const showList = open && matches.length > 0;
+
+  // Gated here (not in the effect) so a short query reads as "no live
+  // results yet" without needing an extra setState to clear stale ones.
+  const effectiveLiveMatches = query.length >= MIN_LIVE_QUERY_LENGTH ? liveMatches : [];
+  const knownNames = new Set(localMatches.map((t) => t.name.toLowerCase()));
+  const matches = [
+    ...localMatches,
+    ...effectiveLiveMatches.filter((t) => !knownNames.has(t.name.toLowerCase())),
+  ].slice(0, 8);
+  const showList = open && (matches.length > 0 || searching);
+
+  // Small places (villages, townlands) aren't in the curated list — after a
+  // short pause in typing, fall back to a live search covering all of
+  // Ireland via our /api/geocode proxy (OSM Nominatim).
+  useEffect(() => {
+    if (query.length < MIN_LIVE_QUERY_LENGTH) {
+      return;
+    }
+
+    const requestId = ++requestIdRef.current;
+    // Signals the start of a fetch this same effect is about to kick off —
+    // the standard "begin loading" sync, not incidental derived state.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSearching(true);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/geocode?q=${encodeURIComponent(query)}`);
+        const data = (await res.json()) as { results: Town[] };
+        if (requestIdRef.current === requestId) {
+          setLiveMatches(data.results ?? []);
+        }
+      } catch {
+        if (requestIdRef.current === requestId) setLiveMatches([]);
+      } finally {
+        if (requestIdRef.current === requestId) setSearching(false);
+      }
+    }, DEBOUNCE_MS);
+
+    return () => clearTimeout(timer);
+  }, [query]);
 
   function selectTown(town: Town) {
     setValue(town.name);
@@ -61,7 +106,7 @@ export function TownInput({
           setTimeout(() => setOpen(false), 100);
         }}
         onKeyDown={(e) => {
-          if (!showList) return;
+          if (!showList || matches.length === 0) return;
           if (e.key === "ArrowDown") {
             e.preventDefault();
             setHighlighted((h) => Math.min(h + 1, matches.length - 1));
@@ -98,6 +143,9 @@ export function TownInput({
               {town.name}
             </li>
           ))}
+          {searching && (
+            <li className="px-3 py-2 text-xs text-foreground/40">Searching more places…</li>
+          )}
         </ul>
       )}
     </div>

@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { SearchForm } from "@/components/SearchForm";
 import { TripCard } from "@/components/TripCard";
 import { TripMapLoader } from "@/components/TripMapLoader";
-import { findTownByName } from "@/lib/irish-towns";
+import { tripRoutePoints } from "@/lib/irish-towns";
 import type { MapRoute } from "@/components/TripMap";
 
 export default async function SearchPage({
@@ -37,11 +37,8 @@ export default async function SearchPage({
   });
 
   const routes: MapRoute[] = trips.flatMap((trip) => {
-    const originTown = findTownByName(trip.origin);
-    const destinationTown = findTownByName(trip.destination);
-    return originTown && destinationTown
-      ? [{ origin: originTown, destination: destinationTown }]
-      : [];
+    const route = tripRoutePoints(trip);
+    return route ? [route] : [];
   });
 
   return (

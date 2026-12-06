@@ -198,3 +198,31 @@ const TOWN_BY_NAME = new Map(IRISH_TOWNS.map((t) => [t.name.toLowerCase(), t]));
 export function findTownByName(name: string): Town | undefined {
   return TOWN_BY_NAME.get(name.trim().toLowerCase());
 }
+
+type TripLike = {
+  origin: string;
+  originLat: number | null;
+  originLng: number | null;
+  destination: string;
+  destinationLat: number | null;
+  destinationLng: number | null;
+};
+
+/**
+ * Prefers coordinates stored on the trip (resolved once at creation, covers
+ * any place including ones outside the curated list); falls back to the
+ * curated list by name for trips saved before that column existed.
+ */
+export function tripRoutePoints(trip: TripLike): { origin: Town; destination: Town } | null {
+  const origin: Town | undefined =
+    trip.originLat != null && trip.originLng != null
+      ? { name: trip.origin, lat: trip.originLat, lng: trip.originLng }
+      : findTownByName(trip.origin);
+  const destination: Town | undefined =
+    trip.destinationLat != null && trip.destinationLng != null
+      ? { name: trip.destination, lat: trip.destinationLat, lng: trip.destinationLng }
+      : findTownByName(trip.destination);
+
+  if (!origin || !destination) return null;
+  return { origin, destination };
+}

@@ -7,7 +7,7 @@ import { formatDateTime, formatEuro, formatRecurrenceDays } from "@/lib/format";
 import { StarRating } from "@/components/StarRating";
 import { RouteLine } from "@/components/RouteLine";
 import { TripMapLoader } from "@/components/TripMapLoader";
-import { findTownByName } from "@/lib/irish-towns";
+import { tripRoutePoints } from "@/lib/irish-towns";
 import { BookingForm } from "@/components/forms/BookingForm";
 import { ReportForm } from "@/components/forms/ReportForm";
 import { ReviewForm } from "@/components/forms/ReviewForm";
@@ -45,8 +45,7 @@ export default async function TripDetailPage({ params }: { params: Promise<{ id:
     trip.reviews.filter((r) => r.raterId === session?.user?.id).map((r) => r.rateeId)
   );
 
-  const originTown = findTownByName(trip.origin);
-  const destinationTown = findTownByName(trip.destination);
+  const route = tripRoutePoints(trip);
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
@@ -74,9 +73,9 @@ export default async function TripDetailPage({ params }: { params: Promise<{ id:
         </p>
       )}
 
-      {originTown && destinationTown && (
+      {route && (
         <div className="mt-6">
-          <TripMapLoader routes={[{ origin: originTown, destination: destinationTown }]} />
+          <TripMapLoader routes={[route]} />
         </div>
       )}
 
