@@ -10,15 +10,17 @@ export type MapRoute = { origin: MapPoint; destination?: MapPoint };
 const IRELAND_CENTER: L.LatLngTuple = [53.4, -8.0];
 
 function pinIcon(color: string) {
+  // White outline so the pin stays legible over varied satellite imagery
+  // (fields, water, rooftops), not just a flat-colour basemap.
   return L.divIcon({
     className: "",
-    html: `<svg width="22" height="30" viewBox="0 0 22 30" xmlns="http://www.w3.org/2000/svg">
-      <path d="M11 0C4.9 0 0 4.9 0 11c0 8.3 11 19 11 19s11-10.7 11-19c0-6.1-4.9-11-11-11z" fill="${color}"/>
-      <circle cx="11" cy="11" r="4.5" fill="white"/>
+    html: `<svg width="24" height="32" viewBox="0 0 24 32" xmlns="http://www.w3.org/2000/svg">
+      <path d="M12 1C5.9 1 1 5.9 1 12c0 8.3 11 19 11 19s11-10.7 11-19c0-6.1-4.9-11-11-11z" fill="${color}" stroke="white" stroke-width="2"/>
+      <circle cx="12" cy="12" r="4.5" fill="white"/>
     </svg>`,
-    iconSize: [22, 30],
-    iconAnchor: [11, 30],
-    tooltipAnchor: [0, -28],
+    iconSize: [24, 32],
+    iconAnchor: [12, 32],
+    tooltipAnchor: [0, -30],
   });
 }
 
@@ -42,10 +44,21 @@ export function TripMap({
       attributionControl: true,
     }).setView(IRELAND_CENTER, 6.3);
 
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-      maxZoom: 18,
-    }).addTo(map);
+    // Satellite imagery (free, no API key) + a labels/roads overlay on top,
+    // same "hybrid" look as Google/Apple Maps satellite view.
+    L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      {
+        attribution:
+          "Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community",
+        maxZoom: 19,
+      }
+    ).addTo(map);
+
+    L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+      { maxZoom: 19, opacity: 0.9 }
+    ).addTo(map);
 
     mapRef.current = map;
     return () => {
@@ -72,13 +85,19 @@ export function TripMap({
         L.marker([destination.lat, destination.lng], { icon: destinationIcon })
           .bindTooltip(destination.name)
           .addTo(layer);
-        L.polyline(
-          [
-            [origin.lat, origin.lng],
-            [destination.lat, destination.lng],
-          ],
-          { color: "#0f766e", weight: 3, dashArray: "1 9", opacity: 0.8 }
-        ).addTo(layer);
+        const points: L.LatLngTuple[] = [
+          [origin.lat, origin.lng],
+          [destination.lat, destination.lng],
+        ];
+        // A white "casing" underneath keeps the route line legible over
+        // busy satellite imagery, the same trick most satellite map UIs use.
+        L.polyline(points, { color: "white", weight: 5, opacity: 0.9 }).addTo(layer);
+        L.polyline(points, {
+          color: "#0f766e",
+          weight: 3,
+          dashArray: "1 9",
+          opacity: 0.95,
+        }).addTo(layer);
         bounds.push([destination.lat, destination.lng]);
       }
     }
