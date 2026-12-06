@@ -5,6 +5,8 @@ import { createTripAction } from "@/lib/actions/trips";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { FormError } from "@/components/ui/FormError";
 import { TownInput } from "@/components/forms/TownInput";
+import { TripMapLoader } from "@/components/TripMapLoader";
+import type { Town } from "@/lib/irish-towns";
 import { maxPricePerSeat } from "@/lib/pricing";
 
 const WEEKDAYS = [
@@ -22,6 +24,8 @@ export function TripForm() {
   const [isRecurring, setIsRecurring] = useState(false);
   const [seatsTotal, setSeatsTotal] = useState(3);
   const [estimatedTripCost, setEstimatedTripCost] = useState(20);
+  const [originTown, setOriginTown] = useState<Town | null>(null);
+  const [destinationTown, setDestinationTown] = useState<Town | null>(null);
 
   const cap = useMemo(
     () => maxPricePerSeat(estimatedTripCost, seatsTotal),
@@ -35,13 +39,30 @@ export function TripForm() {
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="block text-sm">
           <span className="mb-1 block font-medium text-foreground/70">From</span>
-          <TownInput name="origin" required placeholder="e.g. Cork" />
+          <TownInput name="origin" required placeholder="e.g. Cork" onSelect={setOriginTown} />
         </label>
         <label className="block text-sm">
           <span className="mb-1 block font-medium text-foreground/70">To</span>
-          <TownInput name="destination" required placeholder="e.g. Dublin" />
+          <TownInput
+            name="destination"
+            required
+            placeholder="e.g. Dublin"
+            onSelect={setDestinationTown}
+          />
         </label>
       </div>
+
+      {(originTown || destinationTown) && (
+        <TripMapLoader
+          routes={[
+            {
+              origin: originTown ?? destinationTown!,
+              destination: originTown && destinationTown ? destinationTown : undefined,
+            },
+          ]}
+          height={240}
+        />
+      )}
 
       <label className="block text-sm">
         <span className="mb-1 block font-medium text-foreground/70">
