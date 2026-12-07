@@ -27,6 +27,15 @@ function pinIcon(color: string) {
 const originIcon = pinIcon("#0f766e");
 const destinationIcon = pinIcon("#0b5a53");
 
+// Leaflet sets string tooltip content via innerHTML with no sanitization —
+// place names can be free text typed by a driver, so build a plain text
+// node instead of handing Leaflet a string to parse as HTML.
+function textNode(text: string): HTMLSpanElement {
+  const span = document.createElement("span");
+  span.textContent = text;
+  return span;
+}
+
 export function TripMap({
   routes,
   height = 320,
@@ -77,13 +86,13 @@ export function TripMap({
     for (const route of routes) {
       const { origin, destination } = route;
       L.marker([origin.lat, origin.lng], { icon: originIcon })
-        .bindTooltip(origin.name)
+        .bindTooltip(textNode(origin.name))
         .addTo(layer);
       bounds.push([origin.lat, origin.lng]);
 
       if (destination) {
         L.marker([destination.lat, destination.lng], { icon: destinationIcon })
-          .bindTooltip(destination.name)
+          .bindTooltip(textNode(destination.name))
           .addTo(layer);
         const points: L.LatLngTuple[] = [
           [origin.lat, origin.lng],

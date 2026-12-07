@@ -64,6 +64,28 @@ export async function startDriverOnboardingAction() {
   redirect(accountLink.url);
 }
 
+/**
+ * The one place that decides whether a driver is payout-ready. Always
+ * re-fetches the account from Stripe itself rather than trusting a caller's
+ * claim about it (e.g. an unverified webhook payload) — see
+ * /api/webhooks/stripe, which calls this instead of trusting the event body.
+ */
+export async function syncChargesEnabledForAccount(accountId: string): Promise<boolean> {
+  const account = await stripe.v2.core.accounts.retrieve(accountId, {
+    include: ["configuration.recipient"],
+  });
+  const chargesEnabled =
+    account.configuration?.recipient?.capabilities?.stripe_balance?.stripe_transfers?.status ===
+    "active";
+
+  await prisma.user.updateMany({
+    where: { stripeAccountId: accountId, stripeChargesEnabled: { not: chargesEnabled } },
+    data: { stripeChargesEnabled: chargesEnabled },
+  });
+
+  return chargesEnabled;
+}
+
 /** Re-checks the driver's Stripe account status (called on return from onboarding). */
 export async function refreshStripeStatus(): Promise<{ chargesEnabled: boolean } | null> {
   const session = await auth();
@@ -72,19 +94,6 @@ export async function refreshStripeStatus(): Promise<{ chargesEnabled: boolean }
   const user = await prisma.user.findUnique({ where: { id: session.user.id } });
   if (!user?.stripeAccountId) return null;
 
-  const account = await stripe.v2.core.accounts.retrieve(user.stripeAccountId, {
-    include: ["configuration.recipient"],
-  });
-  const chargesEnabled =
-    account.configuration?.recipient?.capabilities?.stripe_balance?.stripe_transfers?.status ===
-    "active";
-
-  if (chargesEnabled !== user.stripeChargesEnabled) {
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { stripeChargesEnabled: chargesEnabled },
-    });
-  }
-
+  const chargesEnabled = await syncChargesEnabledForAccount(user.stripeAccountId);
   return { chargesEnabled };
 }
