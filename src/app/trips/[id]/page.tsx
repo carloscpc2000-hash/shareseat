@@ -13,10 +13,28 @@ import { ReportForm } from "@/components/forms/ReportForm";
 import { ReviewForm } from "@/components/forms/ReviewForm";
 import { DriverTripActions } from "@/components/forms/DriverTripActions";
 import { CancelBookingForm } from "@/components/forms/CancelBookingForm";
+import { confirmCheckoutSession } from "@/lib/actions/trips";
 
-export default async function TripDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function TripDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ checkout?: string; session_id?: string }>;
+}) {
   const { id } = await params;
+  const { checkout, session_id: checkoutSessionId } = await searchParams;
   const session = await auth();
+
+  let checkoutMessage: { kind: "success" | "error"; text: string } | null = null;
+  if (checkout === "success" && checkoutSessionId) {
+    const result = await confirmCheckoutSession(checkoutSessionId);
+    checkoutMessage = result?.error
+      ? { kind: "error", text: result.error }
+      : { kind: "success", text: "Payment confirmed — your seat is booked!" };
+  } else if (checkout === "cancelled") {
+    checkoutMessage = { kind: "error", text: "Checkout was cancelled — you have not been charged." };
+  }
 
   const trip = await prisma.trip.findUnique({
     where: { id },
@@ -31,13 +49,18 @@ export default async function TripDetailPage({ params }: { params: Promise<{ id:
 
   const driverRating = await getUserRatingSummary(trip.driverId);
   const isDriver = session?.user?.id === trip.driverId;
-  const activeBookings = trip.bookings.filter((b) => b.status !== "CANCELLED");
+  const confirmedBookings = trip.bookings.filter((b) => b.status === "CONFIRMED");
   const myBooking = session?.user
-    ? activeBookings.find((b) => b.passengerId === session.user.id)
+    ? trip.bookings.find((b) => b.passengerId === session.user.id && b.status !== "CANCELLED")
     : undefined;
+  const hasConfirmedBooking = myBooking?.status === "CONFIRMED";
 
   const canBook =
-    !!session?.user && !isDriver && !myBooking && trip.status === "ACTIVE" && trip.seatsAvailable > 0;
+    !!session?.user &&
+    !isDriver &&
+    !hasConfirmedBooking &&
+    trip.status === "ACTIVE" &&
+    trip.seatsAvailable > 0;
   const canMessage = isDriver || !!myBooking;
   const tripIsPast = trip.status === "COMPLETED";
 
@@ -70,6 +93,18 @@ export default async function TripDetailPage({ params }: { params: Promise<{ id:
       {trip.status !== "ACTIVE" && (
         <p className="mt-3 inline-block rounded-full bg-surface px-3 py-1 text-xs font-medium text-foreground/60">
           This trip is {trip.status.toLowerCase()}
+        </p>
+      )}
+
+      {checkoutMessage && (
+        <p
+          className={`mt-3 rounded-md border px-3 py-2 text-sm ${
+            checkoutMessage.kind === "success"
+              ? "border-brand/30 bg-brand-light text-brand-dark"
+              : "border-red-200 bg-red-50 text-red-700"
+          }`}
+        >
+          {checkoutMessage.text}
         </p>
       )}
 
@@ -110,13 +145,22 @@ export default async function TripDetailPage({ params }: { params: Promise<{ id:
       </div>
 
       <div className="mt-6 space-y-3">
-        {canBook && <BookingForm tripId={trip.id} maxSeats={trip.seatsAvailable} />}
+        {canBook && (
+          <BookingForm tripId={trip.id} maxSeats={trip.seatsAvailable} pricePerSeat={trip.pricePerSeat} />
+        )}
 
-        {myBooking && (
+        {myBooking && myBooking.status === "PENDING" && (
+          <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            Your payment for {myBooking.seats} seat(s) hasn&apos;t completed yet — use the form above
+            to try again, or it will simply expire if you don&apos;t.
+          </p>
+        )}
+
+        {myBooking && myBooking.status === "CONFIRMED" && (
           <div className="rounded-md border border-brand/30 bg-brand-light p-3 text-sm text-brand-dark">
-            You&apos;ve booked {myBooking.seats} seat(s) on this trip.
+            You&apos;ve paid for {myBooking.seats} seat(s) on this trip.
             <div className="mt-2">
-              {myBooking.status !== "CANCELLED" && <CancelBookingForm bookingId={myBooking.id} />}
+              <CancelBookingForm bookingId={myBooking.id} />
             </div>
           </div>
         )}
@@ -133,11 +177,11 @@ export default async function TripDetailPage({ params }: { params: Promise<{ id:
         {isDriver && trip.status === "ACTIVE" && <DriverTripActions tripId={trip.id} />}
       </div>
 
-      {isDriver && activeBookings.length > 0 && (
+      {isDriver && confirmedBookings.length > 0 && (
         <div className="mt-8">
           <h2 className="text-lg font-semibold text-foreground">Passengers</h2>
           <ul className="mt-2 space-y-2">
-            {activeBookings.map((b) => (
+            {confirmedBookings.map((b) => (
               <li
                 key={b.id}
                 className="flex items-center justify-between rounded-md border border-border-subtle p-3 text-sm"
@@ -156,7 +200,7 @@ export default async function TripDetailPage({ params }: { params: Promise<{ id:
 
       {tripIsPast && isDriver && (
         <div className="mt-6 space-y-4">
-          {activeBookings
+          {confirmedBookings
             .filter((b) => !alreadyReviewedIds.has(b.passengerId))
             .map((b) => (
               <ReviewForm key={b.id} tripId={trip.id} rateeId={b.passengerId} rateeName={b.passenger.name} />

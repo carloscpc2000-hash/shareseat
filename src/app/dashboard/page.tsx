@@ -30,9 +30,14 @@ export default async function DashboardPage() {
       <section className="mt-8">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold text-foreground">Trips you&apos;re driving</h2>
-          <Link href="/trips/new" className="text-sm font-medium text-brand-dark underline">
-            Publish a new trip
-          </Link>
+          <div className="flex gap-4 text-sm font-medium">
+            <Link href="/dashboard/payouts" className="text-brand-dark underline">
+              Payout setup
+            </Link>
+            <Link href="/trips/new" className="text-brand-dark underline">
+              Publish a new trip
+            </Link>
+          </div>
         </div>
         {myTrips.length === 0 ? (
           <p className="mt-3 text-sm text-foreground/60">You haven&apos;t published any trips yet.</p>
@@ -80,7 +85,11 @@ export default async function DashboardPage() {
                     {formatDateTime(booking.trip.departureAt)}
                   </span>
                   <span className="text-foreground/60">
-                    {booking.seats} seat(s) · {formatEuro(booking.trip.pricePerSeat * booking.seats)}
+                    {booking.seats} seat(s) ·{" "}
+                    {booking.amountTotalCents
+                      ? formatEuro(booking.amountTotalCents / 100)
+                      : formatEuro(booking.trip.pricePerSeat * booking.seats)}{" "}
+                    · {booking.status === "PENDING" ? "payment pending" : "paid"}
                   </span>
                 </Link>
               </li>

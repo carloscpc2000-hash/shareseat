@@ -11,8 +11,8 @@ export function CancelBookingForm({ bookingId }: { bookingId: string }) {
   return (
     <form action={formAction} className="flex items-center gap-2">
       <input type="hidden" name="bookingId" value={bookingId} />
-      <SubmitButton pendingText="Cancelling…" variant="danger">
-        Cancel booking
+      <SubmitButton pendingText="Cancelling & refunding…" variant="danger">
+        Cancel booking (refunds automatically)
       </SubmitButton>
       <FormError message={state?.error} />
     </form>

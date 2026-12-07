@@ -30,6 +30,12 @@ model User {
   consentAt         DateTime?
   consentVersion    String?
 
+  // Stripe Connect (Express) account a driver sets up to receive payouts.
+  // chargesEnabled mirrors Stripe's own flag — a trip's bookings can't be
+  // paid for until this is true (driver finished Stripe's onboarding).
+  stripeAccountId      String?  @unique
+  stripeChargesEnabled Boolean  @default(false)
+
   vehicles      Vehicle[]
   tripsAsDriver Trip[]        @relation("DriverTrips")
   bookings      Booking[]
@@ -120,8 +126,20 @@ model Booking {
   passengerId String
   passenger   User          @relation(fields: [passengerId], references: [id], onDelete: Cascade)
   seats       Int
+  // PENDING = checkout started but not yet paid; CONFIRMED = paid (see
+  // paidAt); CANCELLED = cancelled before or after payment (see refundedAt).
   status      BookingStatus @default(PENDING)
   createdAt   DateTime      @default(now())
+
+  // Stripe Checkout (destination charge: passenger pays amountTotalCents,
+  // platformFeeCents stays with ShareSeat, the rest transfers to the
+  // driver's connected account — see lib/stripe.ts).
+  stripeCheckoutSessionId String? @unique
+  stripePaymentIntentId   String?
+  amountTotalCents        Int?
+  platformFeeCents        Int?
+  paidAt                  DateTime?
+  refundedAt              DateTime?
 
   @@unique([tripId, passengerId])
 }

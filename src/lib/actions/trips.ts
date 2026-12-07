@@ -2,10 +2,20 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { tripSchema, bookingSchema } from "@/lib/validation";
 import { resolvePlace } from "@/lib/geocode";
+import { stripe, calculateCharge } from "@/lib/stripe";
+import { reconcileCheckoutSession } from "@/lib/payments";
+
+async function getBaseUrl() {
+  const h = await headers();
+  const host = h.get("host");
+  const protocol = host?.startsWith("localhost") ? "http" : "https";
+  return `${protocol}://${host}`;
+}
 
 export type ActionResult = { error?: string; success?: boolean } | undefined;
 
@@ -76,6 +86,12 @@ export async function createTripAction(
   redirect(`/trips/${trip.id}`);
 }
 
+/**
+ * Starts payment for a seat: creates (or reuses, if the passenger abandoned
+ * checkout last time) a PENDING booking row, then redirects to a Stripe
+ * Checkout session. The booking only becomes CONFIRMED once Stripe confirms
+ * payment — see the webhook handler at /api/webhooks/stripe.
+ */
 export async function bookTripAction(
   _prevState: ActionResult,
   formData: FormData
@@ -93,7 +109,10 @@ export async function bookTripAction(
     return { error: "Invalid booking request." };
   }
 
-  const trip = await prisma.trip.findUnique({ where: { id: parsed.data.tripId } });
+  const trip = await prisma.trip.findUnique({
+    where: { id: parsed.data.tripId },
+    include: { driver: true },
+  });
   if (!trip || trip.status !== "ACTIVE") {
     return { error: "This trip is no longer available." };
   }
@@ -103,29 +122,87 @@ export async function bookTripAction(
   if (parsed.data.seats > trip.seatsAvailable) {
     return { error: "Not enough seats available." };
   }
+  if (!trip.driver.stripeAccountId || !trip.driver.stripeChargesEnabled) {
+    return { error: "This driver hasn't finished setting up payouts yet — try again later." };
+  }
 
-  try {
-    await prisma.$transaction([
-      prisma.booking.create({
-        data: {
-          tripId: trip.id,
-          passengerId: session.user.id,
-          seats: parsed.data.seats,
-          status: "CONFIRMED",
-        },
-      }),
-      prisma.trip.update({
-        where: { id: trip.id },
-        data: { seatsAvailable: trip.seatsAvailable - parsed.data.seats },
-      }),
-    ]);
-  } catch {
+  const existing = await prisma.booking.findUnique({
+    where: { tripId_passengerId: { tripId: trip.id, passengerId: session.user.id } },
+  });
+  if (existing && existing.status !== "CANCELLED") {
     return { error: "You've already booked a seat on this trip." };
   }
 
-  revalidatePath(`/trips/${trip.id}`);
-  revalidatePath("/dashboard");
-  return { success: true };
+  const { platformFeeCents, totalChargeCents } = calculateCharge(
+    trip.pricePerSeat,
+    parsed.data.seats
+  );
+  const baseUrl = await getBaseUrl();
+
+  const checkoutSession = await stripe.checkout.sessions.create({
+    mode: "payment",
+    line_items: [
+      {
+        quantity: 1,
+        price_data: {
+          currency: "eur",
+          unit_amount: totalChargeCents,
+          product_data: {
+            name: `${trip.origin} → ${trip.destination} (${parsed.data.seats} seat${
+              parsed.data.seats === 1 ? "" : "s"
+            })`,
+            description: "Includes ShareSeat's service fee on top of the driver's cost-share price.",
+          },
+        },
+      },
+    ],
+    payment_intent_data: {
+      application_fee_amount: platformFeeCents,
+      transfer_data: { destination: trip.driver.stripeAccountId },
+    },
+    success_url: `${baseUrl}/trips/${trip.id}?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${baseUrl}/trips/${trip.id}?checkout=cancelled`,
+    metadata: { tripId: trip.id, passengerId: session.user.id },
+  });
+
+  const bookingData = {
+    seats: parsed.data.seats,
+    status: "PENDING" as const,
+    stripeCheckoutSessionId: checkoutSession.id,
+    amountTotalCents: totalChargeCents,
+    platformFeeCents,
+  };
+
+  if (existing) {
+    await prisma.booking.update({ where: { id: existing.id }, data: bookingData });
+  } else {
+    await prisma.booking.create({
+      data: { tripId: trip.id, passengerId: session.user.id, ...bookingData },
+    });
+  }
+
+  redirect(checkoutSession.url!);
+}
+
+/**
+ * Called when the passenger lands back on the trip page after Stripe
+ * Checkout redirects them to success_url. The webhook (see
+ * /api/webhooks/stripe) is the durable path — this just gives instant
+ * feedback without waiting for it to arrive.
+ */
+export async function confirmCheckoutSession(sessionId: string): Promise<ActionResult> {
+  const result = await reconcileCheckoutSession(sessionId);
+  switch (result.outcome) {
+    case "confirmed":
+    case "already-confirmed":
+      return { success: true };
+    case "refunded-seats-taken":
+      return { error: "Sorry, those seats were just taken — you've been refunded." };
+    case "not-paid":
+      return { error: "Payment was not completed." };
+    case "unknown-session":
+      return { error: "We couldn't find that booking." };
+  }
 }
 
 export async function cancelBookingAction(
@@ -147,12 +224,28 @@ export async function cancelBookingAction(
     return { error: "Booking not found." };
   }
 
+  // Seats were only ever taken out of availability once payment was
+  // confirmed (see confirmCheckoutSession) — an unpaid PENDING booking never
+  // touched seatsAvailable, so only give the seats back for a paid one.
+  const wasPaid = booking.status === "CONFIRMED";
+
+  if (wasPaid && booking.stripePaymentIntentId) {
+    await stripe.refunds.create({ payment_intent: booking.stripePaymentIntentId });
+  }
+
   await prisma.$transaction([
-    prisma.booking.update({ where: { id: booking.id }, data: { status: "CANCELLED" } }),
-    prisma.trip.update({
-      where: { id: booking.tripId },
-      data: { seatsAvailable: { increment: booking.seats } },
+    prisma.booking.update({
+      where: { id: booking.id },
+      data: { status: "CANCELLED", refundedAt: wasPaid ? new Date() : undefined },
     }),
+    ...(wasPaid
+      ? [
+          prisma.trip.update({
+            where: { id: booking.tripId },
+            data: { seatsAvailable: { increment: booking.seats } },
+          }),
+        ]
+      : []),
   ]);
 
   revalidatePath(`/trips/${booking.tripId}`);
